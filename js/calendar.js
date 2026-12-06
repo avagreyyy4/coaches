@@ -7,6 +7,8 @@
     { id: "ty", name: "TC" },
     { id: "allie", name: "ABC" },
     { id: "kiz", name: "KG" },
+    { id: "mg", name: "MG" },
+    { id: "mw", name: "MW", todos: true }, // page shows a To do list, not players
   ];
 
   // ---- Eastern-time "today", independent of the viewer's own timezone ----

@@ -28,7 +28,11 @@
         <a href="ty.html" class="nav-link">TC</a>
         <a href="allie.html" class="nav-link">ABC</a>
         <a href="kiz.html" class="nav-link">KG</a>
+        <a href="mg.html" class="nav-link">MG</a>
+        <a href="mw.html" class="nav-link">MW</a>
         </div>
+        <a href="upload.html" class="nav-link">Upload</a>
+        <a href="archive.html" class="nav-link">Archive</a>
       </nav>
       <div class="sidebar-spacer"></div>
       <div id="session-info" class="session-info" hidden>
@@ -60,14 +64,14 @@
       </section>
 
       <!-- App panel: shown when logged in -->
-      <section id="app-panel" hidden>
-        <div class="mascot">
-          <img src="images/columbia-lions.svg" alt="Columbia Lions" />
-        </div>
-        <p class="section-heading">Coaches</p>
-        <div id="coach-grid" class="coach-grid"></div>
-
-        <div id="season-tracker" class="season-tracker" hidden></div>
+      <section id="app-panel" class="home" hidden>
+        <header class="home-head">
+          <div>
+            <h1 class="home-title">Coaches <small class="home-title-note">(and Max)</small></h1>
+          </div>
+          <img class="home-mascot" src="images/columbia-lions.svg" alt="Columbia Lions" />
+        </header>
+        <nav id="coach-grid" class="coach-grid" aria-label="Coaches"></nav>
       </section>
     </main>
   </div>

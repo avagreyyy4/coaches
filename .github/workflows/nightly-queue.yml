@@ -36,3 +36,12 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python nightly_queue.py
+
+      # After the rollover, so today's contacted_at stamps are included.
+      # Copies new/changed recruits, notes and texted flags into old_data
+      # (the Archive page). Never deletes anything from it.
+      - name: Update the archive (old_data)
+        working-directory: scripts
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python archive_old_data.py --current --refresh

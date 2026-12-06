@@ -84,7 +84,7 @@ input:focus-visible,
 }
 
 .sidebar {
-  width: 240px;
+  width: 200px;
   flex-shrink: 0;
   position: relative;
   overflow: hidden;
@@ -205,22 +205,25 @@ input:focus-visible,
 .content {
   flex: 1;
   min-width: 0;
-  max-width: 1080px;
+  max-width: 1480px;
   margin: 0 auto;
-  padding: 2.75rem 2.5rem 4rem;
+  padding: 2.5rem 2.5rem 4rem;
 }
 
 @media (max-width: 760px) {
   .app-shell { flex-direction: column; }
+  /* Top bar: brand + log out on one row, every page link (coaches flattened
+     in) on a second row that scrolls sideways instead of wrapping. */
   .sidebar {
     width: 100%;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
-    padding: 0.9rem 1.25rem;
-    gap: 1.25rem;
+    padding: 0.7rem 1rem 0.5rem;
+    gap: 0.4rem 1rem;
   }
-  .sidebar-brand { padding: 0; }
-  .sidebar-nav { flex-direction: row; gap: 0.3rem; }
+  .sidebar::after { display: none; }
+  .sidebar-brand { padding: 0; font-size: 1.3rem; }
   .sidebar-spacer { display: none; }
   .sidebar .session-info {
     flex-direction: row;
@@ -229,7 +232,27 @@ input:focus-visible,
     padding: 0;
     margin-left: auto;
   }
-  .content { padding: 1.75rem 1.25rem 3rem; }
+  .sidebar .session-info #user-email { display: none; }
+  .sidebar-nav {
+    order: 3;
+    width: 100%;
+    flex-direction: row;
+    gap: 0.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .sidebar-nav::-webkit-scrollbar { display: none; }
+  .nav-group-toggle { display: none; }
+  .nav-subnav,
+  .nav-subnav.collapsed { display: contents; }
+  .nav-link,
+  .nav-subnav .nav-link {
+    white-space: nowrap;
+    min-height: 44px;
+    padding: 0 0.8rem;
+    font-size: 0.95rem;
+  }
+  .content { width: 100%; padding: 1.5rem 1rem 3rem; }
 }
 
 /* ---- Auth panel ---- */

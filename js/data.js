@@ -89,6 +89,12 @@
     return !error;
   };
 
+  // Shared with js/players.js (the coach pages' Players panel).
+  window.missingFieldsFor = missingFieldsFor;
+  window.playerNoteKey = noteKey;
+  window.loadPlayerNotes = loadNotes;
+  window.loadPlayerTexted = loadTexted;
+
   window.getCoachDashboardData = async function (coachId) {
     const { data, error } = await window.supabaseClient
       .from("player_arms_match")

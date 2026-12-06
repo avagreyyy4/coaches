@@ -4,33 +4,57 @@ Static site (GitHub Pages) + Supabase for auth, per-coach recruiting dashboards.
 
 ## Pages
 
-- `index.html` — home page: a card per coach (Ty, Allie, Kiz) showing
-  `{done}/{goal}` recruits reached out to today.
-- `ty.html`, `allie.html`, `kiz.html` — each coach's own page: a monthly
-  calendar on the left, today's remaining recruit outreach list on the right.
+- `index.html` — front page: a placard per coach (TC, ABC, KG, MG, MW),
+  each linking to that coach's page.
+- `ty.html`, `allie.html`, `kiz.html`, `mg.html`, `mw.html` — a coach's
+  page: a calendar (day / 3-day / 5-day / month, synced from the Staff and
+  WBB calendars; events whose title contains the coach's initials are
+  highlighted) with a side panel. TC, ABC, KG and MG show a **Players**
+  panel; MW shows a **To do** list. TC, ABC and KG also have an Export
+  button (CSV of their old-roster recruits).
+- `upload.html` — upload a sheet of players and assign each to a coach.
+- `archive.html` — search any recruit and see every round they've been
+  through.
 
-## Current status: UI is built on mock data
+Coach codes live in one place, `js/calendar.js` (`window.COACHES`), which
+every page reads. Adding a coach means a new page, a roster entry there, a
+sidebar link on every page, and adding their id to the `check` constraints
+in `sql/uploaded_players.sql` and `sql/todos.sql`.
 
-`js/mock-data.js` generates fake but realistic numbers (daily targets, a
-month of calendar history, today's recruit names) so the design could be
-reviewed before real data was ready. **Nothing on these pages reads from or
-writes to Supabase yet** — checking a box in the recruit list only updates
-the page in memory and resets on reload.
+### Players: upload and assign
 
-Recruit rows now carry the real field shape (name, phone, grad year,
-transcript-on-file date, email/address presence) even though the values are
-still mocked — missing-info flags (pink) use the actual rule: only shown for
-the 2028 class (2027 is never flagged), and a transcript counts as missing if
-there's none on file or the one on file predates 6/15/2026. Swapping in real
-data just means populating those same fields from `player_arms_match`.
+Someone uploads a `.csv` or `.xlsx` sheet with three columns — **ID**
+(the ARMS ID), **First name**, **Last name**. Each ID is looked up in
+`arms` (exact match on `arms_id`, so no name guessing). Anything not found
+is flagged and skipped — usually a class outside 2027–2030, a very recent
+ARMS addition, or an ID Excel mangled. The uploader then picks a coach per
+player (or everyone at once).
 
-The `progress` table + RLS policies in `sql/schema.sql` were built for an
-earlier, simpler "shared checklist" version of this app and no longer match
-what the UI needs (per-coach daily quotas with rollover, a recruit list per
-day, calendar history). That table already exists in the live Supabase
-project but nothing references it now. The real data model is `arms` +
-`players` (see "Data architecture" below) — `progress` will likely get
-dropped once the coach pages are wired to real data.
+Assigned players show in that coach's Players panel with live ARMS info
+(rank, phone, class), **Missing:** in red (2028 class only; a transcript
+older than 6/15/2026 counts as missing), a **Called** box, a shared
+**Texted** flag and a shared **Notes** box. Texted and notes are the same
+`player_texted` / `player_notes` tables as before, keyed by
+`lower(trim(first || ' ' || last))`, so anything already written carries
+over. Players ARMS marks Dropped / NFU / GradesLow are hidden.
+
+Data lives in `uploaded_players` (`sql/uploaded_players.sql`), one row per
+**round**. A round is open while `archived_at is null`. Uploading someone
+who was already called closes that round (call date kept) and starts a new
+one; uploading someone not yet called just moves them. Removing a called
+player closes the round instead of deleting it. Apply the schema with:
+
+```
+cd scripts
+python apply_sql.py ../sql/uploaded_players.sql
+```
+
+### To do (MW)
+
+MW's side panel is a shared to-do list (`todos`, `sql/todos.sql`): anyone
+logged in can add an item (a short header plus a details note), tick it
+off, edit the note, or remove it. Ticked items stay in the table with a
+`done_at` date.
 
 ## How auth works (this part is real)
 
@@ -72,13 +96,10 @@ dropped once the coach pages are wired to real data.
   each tracked player comes back enriched with whatever ARMS has on them
   (`arms_data`, plus `matched_in_arms` telling you if no ARMS row matched).
 
-Which fields count as "missing," and which get highlighted (phone number
-and hometown/state specifically) still needs to be wired into the
-frontend — that logic depends on ARMS's actual export column names inside
-`arms_data`, which we won't know until a real sync has run. `js/mock-data.js`
-and the "MISSING:" field logic on the coach pages are still placeholder
-data — wiring them to `player_arms_match` is the next step once there's
-real data on both sides to look at.
+Note: the coach pages no longer read the monthly roster, `current_players`
+or `player_arms_match` — players now come from uploads (see "Players:
+upload and assign"). The roster import and nightly queue below still run;
+their data feeds the archive.
 
 ### Player roster import (`scripts/import_players.py`) — local only
 
@@ -110,6 +131,39 @@ python import_players.py ../data/sep_players.csv
 ```
 Put the CSV anywhere outside git tracking — `data/` and
 `scripts/*_players.csv` are both gitignored.
+
+### Archive (`archive.html`)
+
+The archive shows one card per person, with a row for each round they've
+been through: **Now** (on a coach's list at this moment) or **Past**
+(closed out), each with the coach and either "Called <date>" or "Not
+called". Notes and the Texted chip are per person, read live.
+
+It combines two sources:
+
+- `uploaded_players` — rounds from the Upload page. These keep their own
+  history, so there's nothing to run for them.
+- `old_data` — a permanent copy of the old monthly rosters (one row per
+  recruit per roster table: coach, rank, grad year, phone, queue status,
+  `contacted_at`, plus the note/texted flag at archive time;
+  `sql/old_data.sql` is the reference schema). Always shown as Past.
+
+`old_data` is kept up to date automatically: the nightly workflow
+(`.github/workflows/nightly-queue.yml`) runs
+`archive_old_data.py --current --refresh` right after the rollover, adding
+new recruits and updating changed ones for whichever roster table
+`current_players` points at. It never deletes anything. To archive a
+specific table by hand:
+
+```
+cd scripts
+python archive_old_data.py sep_players            # safe to re-run, never overwrites
+python archive_old_data.py --current --refresh    # what the nightly job runs
+```
+
+The site can only read `old_data`. Caveat: the roster only stores whether
+someone is checked plus a `contacted_at` date stamped by the nightly
+sweep, so that date is the best "when was this person called" it can show.
 
 ### Ingestion script (`scripts/`)
 
@@ -169,8 +223,8 @@ across DST, see comments in that file):
    carry over onto today's list instead of being reassigned.
 3. Each coach is topped back up to *carryover + 5* by activating their next
    5 `pending` players (in `sort_order`). Miss quota one day, and today's
-   list is bigger by exactly the leftover — same rule `js/mock-data.js`'s
-   rollover chain describes, just backed by real state.
+   list is bigger by exactly the leftover — same carry-over rule, backed
+   by real state.
 
 "Today's target" and "today's done" for a coach are just
 `count(active)`/`count(active and checked)` — no separate counter is

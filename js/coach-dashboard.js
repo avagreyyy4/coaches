@@ -1,5 +1,5 @@
-// Renders a single coach's page: header, a flexible calendar (3-day / 5-day
-// / month, navigable), and today's remaining-recruits list.
+// Renders a single coach's page: header and a flexible calendar (day / 3-day
+// / 5-day / month, navigable).
 // Reads window.COACH_ID set inline on each coach page.
 (function () {
   const container = document.getElementById("coach-dashboard");
@@ -9,9 +9,8 @@
   if (!coach) return;
 
   const state = {
-    view: "5day", // "3day" | "5day" | "month" — defaults to a 5-day outlook
+    view: window.innerWidth < 600 ? "3day" : "5day", // "3day" | "5day" | "month" — defaults to a 5-day outlook
     anchor: null, // Date; for day views the leftmost visible day, for month view any day in the visible month
-    todayStats: null, // { done, target } for today's real queue, set once render() loads it
   };
 
   // Matches the coach's abbreviation (e.g. "TC") as a whole word in an
@@ -34,10 +33,7 @@
     document.getElementById("coach-name").textContent = coach.name;
 
     state.anchor = window.getEasternToday();
-    const data = await window.getCoachDashboardData(coach.id);
-    state.todayStats = { done: data.todayDone, target: data.todayTarget };
     await renderCalendar();
-    renderRecruits(data);
   }
 
   // ---- Export: CSV of every recruit assigned to this coach ----
@@ -298,7 +294,7 @@
     wrap.className = "time-grid-wrap";
     wrap.style.setProperty("--tg-cols", String(count));
 
-    // Header: weekday + date (today circled) + today's quota stat, one cell
+    // Header: weekday + date (today circled), one cell
     // per day, sharing the exact grid template the hour rows below use —
     // so headers sit precisely above their own column, not a separate card.
     const todayISO = window.isoDate(window.getEasternToday());
@@ -320,15 +316,7 @@
       dateEl.textContent = d.getDate();
       cell.appendChild(dateEl);
 
-      const stat = document.createElement("div");
-      stat.className = "tg-stat";
-      if (iso === todayISO) {
-        cell.classList.add("today");
-        stat.textContent = state.todayStats ? `${state.todayStats.done} of ${state.todayStats.target}` : "—";
-      } else {
-        stat.textContent = "No data yet";
-      }
-      cell.appendChild(stat);
+      if (iso === todayISO) cell.classList.add("today");
 
       header.appendChild(cell);
     });
@@ -483,146 +471,6 @@
     }
 
     return grid;
-  }
-
-  // ---- Recruit list (always today, regardless of calendar view) ----
-  function renderRecruits(data) {
-    const summaryEl = document.getElementById("recruits-summary");
-    let doneCount = data.todayDone;
-
-    function updateCounts() {
-      summaryEl.innerHTML = `<strong>${doneCount} of ${data.todayTarget}</strong> reached out to today`;
-    }
-    updateCounts();
-
-    const list = document.getElementById("recruits-list");
-    list.innerHTML = "";
-
-    data.recruits.forEach((recruit) => {
-      const row = document.createElement("label");
-      row.className = "recruit-row" + (recruit.done ? " done" : "");
-
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.checked = recruit.done;
-      checkbox.addEventListener("change", () => {
-        row.classList.toggle("done", checkbox.checked);
-        recruit.done = checkbox.checked;
-        doneCount += checkbox.checked ? 1 : -1;
-        updateCounts();
-        if (state.todayStats) {
-          state.todayStats.done = doneCount;
-          renderCalendar();
-        }
-        window.setRecruitDone(coach.id, recruit.id, checkbox.checked);
-      });
-
-      const info = document.createElement("div");
-      info.className = "recruit-info";
-
-      const name = document.createElement("div");
-      name.className = "recruit-name";
-      name.textContent = recruit.gradYear
-        ? `${recruit.firstName} ${recruit.lastName} (${recruit.gradYear})`
-        : `${recruit.firstName} ${recruit.lastName}`;
-      info.appendChild(name);
-
-      if (recruit.acsRank) {
-        const rank = document.createElement("div");
-        rank.className = "recruit-rank";
-        rank.textContent = recruit.acsRank;
-        info.appendChild(rank);
-      }
-
-      if (recruit.phone) {
-        const phone = document.createElement("div");
-        phone.className = "recruit-phone";
-        phone.textContent = recruit.phone;
-        info.appendChild(phone);
-      }
-
-      if (recruit.missing && recruit.missing.length) {
-        const missing = document.createElement("div");
-        missing.className = "recruit-missing";
-        missing.innerHTML = `<span class="recruit-missing-label">MISSING:</span> ${recruit.missing.join(", ")}`;
-        info.appendChild(missing);
-      }
-
-      // Shared mental note: has anyone texted this recruit? Independent of
-      // the reached-out checkbox; never removes the recruit from the list.
-      const textedWrap = document.createElement("div");
-      textedWrap.className = "recruit-texted";
-      const textedBox = document.createElement("input");
-      textedBox.type = "checkbox";
-      textedBox.checked = recruit.texted;
-      const textedLabel = document.createElement("span");
-      textedLabel.textContent = "Texted";
-      const textedStatus = document.createElement("span");
-      textedStatus.className = "recruit-texted-status";
-      textedStatus.setAttribute("aria-live", "polite");
-      textedBox.addEventListener("change", async () => {
-        const want = textedBox.checked;
-        const ok = await window.setPlayerTexted(recruit.noteKey, want);
-        if (ok) {
-          recruit.texted = want;
-          textedStatus.textContent = "";
-        } else {
-          textedBox.checked = !want;
-          textedStatus.textContent = "Not saved — retry";
-        }
-      });
-      // Not a <label>: nested inside the row's label it would also toggle
-      // the reached-out checkbox. Forward text clicks to our own box instead.
-      textedWrap.addEventListener("click", (e) => {
-        if (e.target === textedBox) return;
-        e.preventDefault();
-        textedBox.click();
-      });
-      textedBox.setAttribute("aria-label", `Texted ${recruit.firstName} ${recruit.lastName}`);
-      textedWrap.appendChild(textedBox);
-      textedWrap.appendChild(textedLabel);
-      textedWrap.appendChild(textedStatus);
-      info.appendChild(textedWrap);
-
-      const noteWrap = document.createElement("div");
-      noteWrap.className = "recruit-note";
-      const noteBox = document.createElement("textarea");
-      noteBox.rows = 2;
-      noteBox.maxLength = 1000;
-      noteBox.placeholder = "Notes";
-      noteBox.value = recruit.note;
-      noteBox.setAttribute("aria-label", `Notes for ${recruit.firstName} ${recruit.lastName}`);
-      const noteStatus = document.createElement("span");
-      noteStatus.className = "recruit-note-status";
-      noteStatus.setAttribute("aria-live", "polite");
-      noteWrap.appendChild(noteBox);
-      noteWrap.appendChild(noteStatus);
-
-      // Save shortly after typing stops, and immediately on blur.
-      let saveTimer = null;
-      let lastSaved = recruit.note;
-      const saveNote = async () => {
-        clearTimeout(saveTimer);
-        const value = noteBox.value;
-        if (value === lastSaved) return;
-        noteStatus.textContent = "Saving…";
-        const ok = await window.setPlayerNote(recruit.noteKey, value);
-        if (ok) lastSaved = value;
-        noteStatus.textContent = ok ? "Saved" : "Not saved — retry";
-      };
-      noteBox.addEventListener("input", () => {
-        noteStatus.textContent = "";
-        clearTimeout(saveTimer);
-        saveTimer = setTimeout(saveNote, 800);
-      });
-      noteBox.addEventListener("blur", saveNote);
-
-      info.appendChild(noteWrap);
-
-      row.appendChild(checkbox);
-      row.appendChild(info);
-      list.appendChild(row);
-    });
   }
 
   window.onCoachAuthChange((session) => {

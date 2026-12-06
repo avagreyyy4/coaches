@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Upload — Coach Checklist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/styles.css" />
+<link rel="stylesheet" href="css/dashboard.css" />
+</head>
+<body>
+  <div id="config-warning" class="banner banner-warn" hidden>
+    Supabase is not configured yet. Edit <code>js/config.js</code> with your project URL and anon key.
+  </div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-brand">Coach Checklist</div>
+      <nav class="sidebar-nav">
+        <a href="index.html" class="nav-link">Home</a>
+        <button type="button" id="coaches-toggle" class="nav-group-toggle" aria-expanded="true" aria-controls="coaches-subnav">
+          Coaches
+          <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </button>
+        <div class="nav-subnav" id="coaches-subnav">
+        <a href="ty.html" class="nav-link">TC</a>
+        <a href="allie.html" class="nav-link">ABC</a>
+        <a href="kiz.html" class="nav-link">KG</a>
+        <a href="mg.html" class="nav-link">MG</a>
+        <a href="mw.html" class="nav-link">MW</a>
+        </div>
+        <a href="upload.html" class="nav-link active">Upload</a>
+        <a href="archive.html" class="nav-link">Archive</a>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div id="session-info" class="session-info" hidden>
+        <span id="user-email"></span>
+        <button id="logout-btn" class="btn btn-ghost">Log out</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <!-- Auth panel: shown when logged out -->
+      <section id="auth-panel" class="panel">
+        <h2>Coach Login</h2>
+
+        <form id="password-form">
+          <label>
+            Email
+            <input type="email" id="password-email" required autocomplete="email" />
+          </label>
+          <label>
+            Password
+            <input type="password" id="password-password" required autocomplete="current-password" />
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Log In</button>
+            <button type="button" id="signup-btn" class="btn btn-secondary">Sign Up</button>
+          </div>
+          <p id="password-message" class="form-message"></p>
+        </form>
+      </section>
+
+      <!-- App panel: shown when logged in -->
+      <section id="app-panel" hidden>
+        <div class="archive-header">
+          <h1>Upload</h1>
+          <p>Upload a list of players and choose which coach calls each one.</p>
+        </div>
+        <form id="upload-form" class="upload-form">
+          <label for="upload-file" class="archive-search-label">Player sheet</label>
+          <input type="file" id="upload-file" accept=".csv,.xlsx,.xls" />
+          <p class="upload-help">One row per player with three columns: <strong>ID</strong>, <strong>First name</strong> and <strong>Last name</strong>. The ID is the ARMS ID.</p>
+        </form>
+        <p id="upload-status" class="archive-status" aria-live="polite"></p>
+        <div id="upload-preview" hidden>
+          <div class="upload-bulk">
+            <label for="upload-bulk-coach">Assign everyone to</label>
+            <select id="upload-bulk-coach"></select>
+            <button type="button" id="upload-bulk-apply" class="btn btn-secondary">Apply</button>
+          </div>
+          <div class="upload-table-wrap">
+            <table class="upload-table">
+              <thead>
+                <tr><th scope="col">Sheet</th><th scope="col">ARMS</th><th scope="col">Now with</th><th scope="col">Assign to</th></tr>
+              </thead>
+              <tbody id="upload-rows"></tbody>
+            </table>
+          </div>
+          <div class="upload-actions">
+            <button type="button" id="upload-save" class="btn btn-primary" disabled>Assign players</button>
+            <button type="button" id="upload-cancel" class="btn btn-ghost">Cancel</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/calendar.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="js/sidebar.js"></script>
+  <script src="js/upload.js"></script>
+</body>
+</html>
