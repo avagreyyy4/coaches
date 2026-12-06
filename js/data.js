@@ -215,8 +215,18 @@
       return {};
     }
 
-    const byDate = {};
+    // The same event is often on both the Staff and WBB calendars (identical
+    // title and time); drawn twice they sit on top of each other. Keep one,
+    // preferring the WBB copy.
+    const seen = new Map();
     data.forEach((ev) => {
+      const key = [(ev.title || "").trim().toLowerCase(), ev.start_at, ev.end_at, ev.all_day].join("|");
+      const prev = seen.get(key);
+      if (!prev || (prev.calendar_name !== "WBB" && ev.calendar_name === "WBB")) seen.set(key, ev);
+    });
+
+    const byDate = {};
+    [...seen.values()].forEach((ev) => {
       const iso = ev.all_day ? ev.start_at.slice(0, 10) : window.isoDate(new Date(ev.start_at));
       (byDate[iso] || (byDate[iso] = [])).push(ev);
     });

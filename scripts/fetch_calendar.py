@@ -15,6 +15,10 @@
 #     account's email. Needs Calendar API access and (for external
 #     accounts) a domain sharing policy that allows it.
 #
+# Every run also removes events that were deleted, cancelled or moved in the
+# source calendar (see prune_removed_events). `--dry-run` lists what would be
+# removed without writing anything.
+#
 # Both paths are read-only by construction — an iCal feed can't be used to
 # write anything, and the service account only ever requests the read-only
 # Calendar scope.
@@ -297,11 +301,11 @@ def _fetch_api_records(service, label, cal_id, time_min_iso, time_max_iso):
     return records
 
 
-def fetch_events():
+def fetch_events(now=None):
     """Pulls events in [today-WINDOW_PAST_DAYS, today+WINDOW_FUTURE_DAYS]
     from every configured calendar (iCal feeds and/or the API), already
     normalized into the record shape upsert_events expects."""
-    now = datetime.now(timezone.utc)
+    now = now or datetime.now(timezone.utc)
     time_min_dt = now - timedelta(days=WINDOW_PAST_DAYS)
     time_max_dt = now + timedelta(days=WINDOW_FUTURE_DAYS)
     time_min_iso = time_min_dt.isoformat()
@@ -319,17 +323,92 @@ def fetch_events():
     return records
 
 
-def upsert_events(records):
+def upsert_events(records, now):
     if not records:
         return 0
 
+    # synced_at is stamped on every row the feed still contains, so it really
+    # means "last seen in the source" (it used to stay at the insert time).
+    stamp = now.isoformat()
     BATCH = 500
     for i in range(0, len(records), BATCH):
         _sb.table("calendar_events").upsert(
-            records[i:i + BATCH], on_conflict="calendar_id,uid,start_at"
+            [{**r, "synced_at": stamp} for r in records[i:i + BATCH]],
+            on_conflict="calendar_id,uid,start_at",
         ).execute()
 
     return len(records)
+
+
+def _parse_utc(iso):
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def prune_removed_events(records, now, dry_run=False, force=False):
+    """Deletes events that were deleted, cancelled or moved in the source.
+
+    The upsert only adds and updates, so without this an event removed from
+    Google Calendar stayed on the site forever, and an event moved to a new
+    time showed up twice (old time and new). For every calendar we just
+    fetched, any stored row inside the sync window whose (uid, start time)
+    isn't in the fetch is gone from the source, so it goes here too.
+
+    Safety: only calendars that returned events are touched (a failed or
+    empty fetch can't wipe anything), only rows inside the window are
+    touched (older history is kept), and if a calendar would lose more than
+    half its in-window rows (and more than 25) we skip it and warn, since
+    that looks like a partial feed. --force-prune overrides that."""
+    lo = now - timedelta(days=WINDOW_PAST_DAYS)
+    hi = now + timedelta(days=WINDOW_FUTURE_DAYS)
+
+    by_cal = {}
+    for r in records:
+        by_cal.setdefault(r["calendar_id"], []).append((r["uid"], _parse_utc(r["start_at"])))
+
+    conn = get_connection()
+    removed_total = 0
+    try:
+        with conn.cursor() as cur:
+            for cal_id, keys in sorted(by_cal.items()):
+                uids = [k[0] for k in keys]
+                starts = [k[1] for k in keys]
+                gone = """
+                    from public.calendar_events ce
+                    where ce.calendar_id = %(cal)s
+                      and ce.start_at >= %(lo)s and ce.start_at <= %(hi)s
+                      and not exists (
+                        select 1 from unnest(%(uids)s::text[], %(starts)s::timestamptz[]) as k(uid, start_at)
+                        where k.uid = ce.uid and k.start_at = ce.start_at
+                      )
+                """
+                params = {"cal": cal_id, "lo": lo, "hi": hi, "uids": uids, "starts": starts}
+
+                cur.execute("select count(*) from public.calendar_events "
+                            "where calendar_id = %(cal)s and start_at >= %(lo)s and start_at <= %(hi)s", params)
+                total = cur.fetchone()[0]
+                cur.execute("select count(*) " + gone, params)
+                stale = cur.fetchone()[0]
+
+                if stale > 25 and stale > total * 0.5 and not force:
+                    print(f"[warn] {cal_id}: {stale} of {total} stored events look gone from the feed — "
+                          "that's more than half, so NOT deleting (possible partial feed). "
+                          "Re-run with --force-prune if that's really intended.")
+                    continue
+
+                if dry_run:
+                    cur.execute("select ce.calendar_name, ce.title, ce.start_at " + gone +
+                                " order by ce.start_at", params)
+                    for name, title, start in cur.fetchall()[:40]:
+                        print(f"  would remove  {name} | {title} | {start.astimezone(timezone(timedelta(hours=-5))):%a %b %d %I:%M%p}")
+                else:
+                    cur.execute("delete from public.calendar_events ce where ce.id in "
+                                "(select ce.id " + gone + ")", params)
+                removed_total += stale
+                print(f"[info] {cal_id}: {stale} removed event(s) of {total} in the window"
+                      + (" (dry run, nothing deleted)" if dry_run else " deleted."))
+    finally:
+        conn.close()
+    return removed_total
 
 
 def prune_stale_sources(records):
@@ -351,10 +430,18 @@ def main():
     if "--diagnose" in sys.argv:
         diagnose()
         return
+    dry_run = "--dry-run" in sys.argv
+    force = "--force-prune" in sys.argv
     ensure_calendar_events_table()
-    fetched = fetch_events()
-    records = upsert_events(fetched)
+    now = datetime.now(timezone.utc)
+    fetched = fetch_events(now)
+    if dry_run:
+        print("[info] dry run: showing what would be removed, writing nothing.")
+        prune_removed_events(fetched, now, dry_run=True, force=force)
+        return
+    records = upsert_events(fetched, now)
     prune_stale_sources(fetched)
+    prune_removed_events(fetched, now, force=force)
     labels = sorted(set(ICAL_SOURCES) | set(API_SOURCES))
     print(f"[info] upserted {records:,} calendar_events rows from: {', '.join(labels)}")
 

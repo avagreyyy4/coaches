@@ -265,6 +265,16 @@ committed.
 
 ### Calendar sync (`scripts/fetch_calendar.py`)
 
+**Removed events:** every sync also deletes events that were deleted,
+cancelled or moved in Google Calendar. For each calendar that returned
+events, stored rows inside the sync window (60 days back to 180 ahead)
+whose event/time is no longer in the feed are removed; older history is
+kept. If a calendar would lose more than half its in-window rows (and more
+than 25), it skips that calendar and warns, since that looks like a partial
+feed — `--force-prune` overrides it. Preview any time with
+`python fetch_calendar.py --dry-run` (writes nothing). The site also shows
+an event once when the same title and time appear on both calendars.
+
 Pulls events from two named Google Calendars — **Staff** and **WBB** — into
 a Supabase `calendar_events` table (`sql/calendar_events.sql`), so the site
 can show real events instead of relying on Google's own embed widget.
