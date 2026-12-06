@@ -57,7 +57,6 @@
     noteBox.className = "todo-note";
     noteBox.rows = 2;
     noteBox.maxLength = 2000;
-    noteBox.placeholder = "Add a note";
     noteBox.value = t.note;
     noteBox.setAttribute("aria-label", `Note for ${t.title}`);
     const status = el("span", "player-note-status");

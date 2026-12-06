@@ -4,9 +4,9 @@ Static site (GitHub Pages) + Supabase for auth, per-coach recruiting dashboards.
 
 ## Pages
 
-- `index.html` — front page: a placard per coach (TC, ABC, KG, MG, MW),
+- `index.html` — front page: a placard per coach (MG, TC, ABC, KG, MW),
   each linking to that coach's page.
-- `ty.html`, `allie.html`, `kiz.html`, `mg.html`, `mw.html` — a coach's
+- `mg.html`, `ty.html`, `allie.html`, `kiz.html`, `mw.html` — a coach's
   page: a calendar (day / 3-day / 5-day / month, synced from the Staff and
   WBB calendars; events whose title contains the coach's initials are
   highlighted) with a side panel. TC, ABC, KG and MG show a **Players**
@@ -16,8 +16,9 @@ Static site (GitHub Pages) + Supabase for auth, per-coach recruiting dashboards.
 - `archive.html` — search any recruit and see every round they've been
   through.
 
-Coach codes live in one place, `js/calendar.js` (`window.COACHES`), which
-every page reads. Adding a coach means a new page, a roster entry there, a
+Coach codes and their display order live in one place, `js/calendar.js`
+(`window.COACHES`), which the home page, Upload and the archive read. The
+sidebar link order is repeated by hand in each page's HTML. Adding a coach means a new page, a roster entry there, a
 sidebar link on every page, and adding their id to the `check` constraints
 in `sql/uploaded_players.sql` and `sql/todos.sql`.
 
