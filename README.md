@@ -66,6 +66,16 @@ off, edit the note, or remove it. Ticked items stay in the table with a
 - `js/config.js` has the project URL and publishable (anon) key filled in.
   Never put the secret key here or anywhere in this repo.
 
+## Fresh on every visit (`sw.js`)
+
+GitHub Pages tells browsers to reuse every file for 10 minutes without
+checking, so after a deploy a normal visit showed the old site until a
+manual reload. `sw.js` (registered from `js/sidebar.js`) makes the browser
+revalidate same-site files on every request — unchanged files come back as
+a tiny "304 not modified". Supabase and CDN requests are untouched. The
+very first visit after this was introduced (or from a browser that has
+never loaded it) can still be stale once; after that it self-corrects.
+
 ## Setup / deploy
 
 1. **Enable GitHub Pages.** Push this repo to GitHub, then in
